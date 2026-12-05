@@ -13,6 +13,7 @@ import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/common/widgets/keyboard_shortcuts/page_body.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_keyboard_shortcuts_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
+import 'package:flutter_hbb/desktop/widgets/vega_remote_cc.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
 import 'package:flutter_hbb/mobile/widgets/dialog.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -746,6 +747,17 @@ class _GeneralState extends State<_General> {
         _OptionCheckBox(context, 'Confirm before closing multiple tabs',
             kOptionEnableConfirmClosingTabs,
             isServer: false),
+      // Vega：远程窗口顶部的灵动岛，可关闭（下次连接生效）。
+      if (!isWeb && !incomingOnly)
+        _OptionCheckBox(
+          context,
+          '远程时显示灵动岛（可拖动、可收起；关闭后使用原版工具栏）',
+          kVegaCcOffKey,
+          isServer: false,
+          optGetter: () => vegaCcEnabled(),
+          optSetter: (k, v) async =>
+              bind.mainSetLocalOption(key: k, value: v ? 'N' : 'Y'),
+        ),
       if (!incomingOnly)
         _OptionCheckBox(
           context,

@@ -19,9 +19,16 @@ class VegaRemoteCc extends StatefulWidget {
   final String id;
   final FFI ffi;
   final VoidCallback onMore;
+  final ValueChanged<Offset>? onDrag;
+  final VoidCallback? onDragEnd;
 
   const VegaRemoteCc(
-      {Key? key, required this.id, required this.ffi, required this.onMore})
+      {Key? key,
+      required this.id,
+      required this.ffi,
+      required this.onMore,
+      this.onDrag,
+      this.onDragEnd})
       : super(key: key);
 
   @override
@@ -29,7 +36,7 @@ class VegaRemoteCc extends StatefulWidget {
 }
 
 class _VegaRemoteCcState extends State<VegaRemoteCc> {
-  static const _kPinKey = 'vega-cc-pinned';
+  static const _kMinKey = 'vega-cc-minimized';
   Timer? _tick;
   String _quality = '';
 
@@ -259,10 +266,12 @@ class _VegaRemoteCcState extends State<VegaRemoteCc> {
     );
     return VegaControlCenter(
       state: state,
-      // 默认不用时自动隐藏；面板里的图钉可固定常显，记在本机设置里。
-      pinned: bind.mainGetLocalOption(key: _kPinKey) == 'Y',
-      onPinChanged: (v) =>
-          bind.mainSetLocalOption(key: _kPinKey, value: v ? 'Y' : 'N'),
+      // 不再自动隐藏；是否收起成小圆点由用户决定，记在本机设置里。
+      initiallyMinimized: bind.mainGetLocalOption(key: _kMinKey) == 'Y',
+      onMinimizedChanged: (v) =>
+          bind.mainSetLocalOption(key: _kMinKey, value: v ? 'Y' : 'N'),
+      onDrag: widget.onDrag,
+      onDragEnd: widget.onDragEnd,
       actions: VegaCcActions(
         onQuality: _nextQuality,
         onDisplay: n > 1 ? _nextDisplay : null,
@@ -278,5 +287,75 @@ class _VegaRemoteCcState extends State<VegaRemoteCc> {
         onMore: widget.onMore,
       ),
     );
+  }
+}
+
+/// 设置里可以彻底关掉灵动岛，远程窗口改用原版工具栏（下次连接生效）。
+const kVegaCcOffKey = 'vega-cc-off';
+bool vegaCcEnabled() => bind.mainGetLocalOption(key: kVegaCcOffKey) != 'Y';
+
+/// 让灵动岛可以拖到远程窗口里任意位置，位置按比例记在本机设置里。
+class VegaCcPositioner extends StatefulWidget {
+  final Widget Function(ValueChanged<Offset> onDrag, VoidCallback onDragEnd)
+      builder;
+
+  const VegaCcPositioner({Key? key, required this.builder}) : super(key: key);
+
+  @override
+  State<VegaCcPositioner> createState() => _VegaCcPositionerState();
+}
+
+class _VegaCcPositionerState extends State<VegaCcPositioner> {
+  static const _kPosKey = 'vega-cc-pos';
+  static const _pad = EdgeInsets.fromLTRB(8, 6, 8, 8);
+  final _childKey = GlobalKey();
+  Size _area = Size.zero;
+  // Alignment 坐标：x、y 都在 -1..1，默认顶部居中。
+  late Offset _pos = _load();
+
+  Offset _load() {
+    final parts = bind.mainGetLocalOption(key: _kPosKey).split(',');
+    if (parts.length == 2) {
+      final x = double.tryParse(parts[0]);
+      final y = double.tryParse(parts[1]);
+      if (x != null && y != null && x.isFinite && y.isFinite) {
+        return Offset(x.clamp(-1.0, 1.0).toDouble(), y.clamp(-1.0, 1.0).toDouble());
+      }
+    }
+    return const Offset(0, -1);
+  }
+
+  void _onDrag(Offset d) {
+    final child = _childKey.currentContext?.size ?? Size.zero;
+    final freeW = _area.width - _pad.horizontal - child.width;
+    final freeH = _area.height - _pad.vertical - child.height;
+    setState(() {
+      _pos = Offset(
+        freeW > 0 ? (_pos.dx + d.dx * 2 / freeW).clamp(-1.0, 1.0).toDouble() : _pos.dx,
+        freeH > 0 ? (_pos.dy + d.dy * 2 / freeH).clamp(-1.0, 1.0).toDouble() : _pos.dy,
+      );
+    });
+  }
+
+  void _onDragEnd() {
+    bind.mainSetLocalOption(
+        key: _kPosKey,
+        value:
+            '${_pos.dx.toStringAsFixed(4)},${_pos.dy.toStringAsFixed(4)}');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      _area = Size(c.maxWidth, c.maxHeight);
+      return Padding(
+        padding: _pad,
+        child: Align(
+          alignment: Alignment(_pos.dx, _pos.dy),
+          child: KeyedSubtree(
+              key: _childKey, child: widget.builder(_onDrag, _onDragEnd)),
+        ),
+      );
+    });
   }
 }

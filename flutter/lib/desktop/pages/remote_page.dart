@@ -737,12 +737,16 @@ class _RemotePageState extends State<RemotePage>
 
     // Vega 修改：顶部显示控制中心；点「更多」切换出原版完整工具栏，
     // 此时控制中心移到右上角，再点「更多」收回。
-    Widget vegaToolbar(BuildContext context) => Obx(() {
-          final legacy = _vegaLegacyToolbar.value;
-          return Stack(children: [
-            Offstage(offstage: !legacy, child: remoteToolbar(context)),
+    // 0.7.6：灵动岛可拖动、可收起成小圆点；设置里关掉后只用原版工具栏。
+    Widget vegaToolbar(BuildContext context) {
+      if (!vegaCcEnabled()) return remoteToolbar(context);
+      return Obx(() {
+        final legacy = _vegaLegacyToolbar.value;
+        return Stack(children: [
+          Offstage(offstage: !legacy, child: remoteToolbar(context)),
+          if (legacy)
             Align(
-              alignment: legacy ? Alignment.topRight : Alignment.topCenter,
+              alignment: Alignment.topRight,
               child: Padding(
                 padding: const EdgeInsets.only(top: 6, right: 8),
                 child: VegaRemoteCc(
@@ -751,9 +755,20 @@ class _RemotePageState extends State<RemotePage>
                   onMore: () => _vegaLegacyToolbar.toggle(),
                 ),
               ),
+            )
+          else
+            VegaCcPositioner(
+              builder: (onDrag, onDragEnd) => VegaRemoteCc(
+                id: widget.id,
+                ffi: _ffi,
+                onMore: () => _vegaLegacyToolbar.toggle(),
+                onDrag: onDrag,
+                onDragEnd: onDragEnd,
+              ),
             ),
-          ]);
-        });
+        ]);
+      });
+    }
 
     bodyWidget() {
       return Stack(

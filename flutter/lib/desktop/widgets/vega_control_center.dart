@@ -3,7 +3,6 @@
 //
 // 组件只负责界面和动画；状态与回调由远程窗口传入。
 
-import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -77,122 +76,78 @@ class VegaControlCenter extends StatefulWidget {
   final VegaCcState state;
   final VegaCcActions actions;
   final bool initiallyExpanded;
-  final bool pinned;
-  final ValueChanged<bool>? onPinChanged;
+  final bool initiallyMinimized;
+  final ValueChanged<bool>? onMinimizedChanged;
+
+  /// 拖动胶囊或小圆点时的位移（逻辑像素）；为 null 时不能拖动。
+  final ValueChanged<Offset>? onDrag;
+  final VoidCallback? onDragEnd;
 
   const VegaControlCenter({
     Key? key,
     required this.state,
     this.actions = const VegaCcActions(),
     this.initiallyExpanded = false,
-    this.pinned = false,
-    this.onPinChanged,
+    this.initiallyMinimized = false,
+    this.onMinimizedChanged,
+    this.onDrag,
+    this.onDragEnd,
   }) : super(key: key);
 
   @override
   State<VegaControlCenter> createState() => _VegaControlCenterState();
 }
 
+/// 0.7.6 起：不再自动隐藏、不再因鼠标经过弹出。
+/// 三种状态全由用户决定：小圆点 / 胶囊 / 展开面板；胶囊和小圆点都能拖动。
 class _VegaControlCenterState extends State<VegaControlCenter> {
-  static const _hideDelay = Duration(milliseconds: 2500);
   late bool _expanded = widget.initiallyExpanded;
-  late bool _pinned = widget.pinned;
-  bool _hovering = false;
-  bool _hidden = false;
-  Timer? _hideTimer;
+  late bool _minimized = widget.initiallyMinimized && !widget.initiallyExpanded;
 
-  @override
-  void initState() {
-    super.initState();
-    _scheduleHide(); // 刚连上时先露出 2.5 秒，让用户知道它在这里。
-  }
-
-  @override
-  void didUpdateWidget(VegaControlCenter old) {
-    super.didUpdateWidget(old);
-    if (old.pinned != widget.pinned) {
-      _pinned = widget.pinned;
-      if (_pinned && _hidden) setState(() => _hidden = false);
-      _scheduleHide();
-    }
-  }
-
-  @override
-  void dispose() {
-    _hideTimer?.cancel();
-    super.dispose();
-  }
-
-  void _scheduleHide() {
-    _hideTimer?.cancel();
-    // 展开的面板也一样：鼠标离开 2.5 秒后收起并缩成细线。
-    if (_pinned || _hovering) return;
-    _hideTimer = Timer(_hideDelay, () {
-      if (mounted && !_pinned && !_hovering) {
-        setState(() {
-          _expanded = false;
-          _hidden = true;
-        });
-      }
-    });
-  }
-
-  void _onEnter() {
-    _hovering = true;
-    _hideTimer?.cancel();
-    if (_hidden) setState(() => _hidden = false);
-  }
-
-  void _onExit() {
-    _hovering = false;
-    _scheduleHide();
-  }
-
-  void _togglePin() {
+  void _setMinimized(bool v) {
     setState(() {
-      _pinned = !_pinned;
-      if (_pinned) _hidden = false;
+      _minimized = v;
+      if (v) _expanded = false;
     });
-    widget.onPinChanged?.call(_pinned);
-    _scheduleHide();
+    widget.onMinimizedChanged?.call(v);
+  }
+
+  // 拖动区：只包胶囊和小圆点，面板里的按钮不受影响。
+  Widget _draggable(Widget child) {
+    if (widget.onDrag == null) return child;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onPanUpdate: (d) => widget.onDrag!(d.delta),
+      onPanEnd: (_) => widget.onDragEnd?.call(),
+      child: child,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    // 感应区至少 200 宽，隐藏/显示两种状态共用，鼠标停在边缘不会反复闪。
-    return MouseRegion(
-      // 不穿透：控制中心上的点击不能同时发给远程画面。代价是细线两侧
-      // 200x18 的小块不传给远端。
-      hitTestBehavior: HitTestBehavior.opaque,
-      onEnter: (_) => _onEnter(),
-      onExit: (_) => _onExit(),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 200, minHeight: 18),
-        child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 220),
-        switchInCurve: Curves.easeOut,
-        switchOutCurve: Curves.easeIn,
-        layoutBuilder: (current, previous) => Stack(
-          alignment: Alignment.topCenter,
-          children: [...previous, if (current != null) current],
-        ),
-        transitionBuilder: (child, anim) => FadeTransition(
-          opacity: anim,
-          // 不用 SizeTransition：它的 Align 会把整块推到左边。
-          child: SlideTransition(
-            position: Tween<Offset>(
-                    begin: const Offset(0, -0.25), end: Offset.zero)
-                .animate(anim),
-            child: child,
-          ),
-        ),
-        child: _hidden
-            ? _Handle(key: const ValueKey('handle'), dark: dark)
-            : KeyedSubtree(
-                key: const ValueKey('cc'), child: _content(dark)),
-        ),
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 200),
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        children: [...previous, if (current != null) current],
       ),
+      transitionBuilder: (child, anim) => FadeTransition(
+        opacity: anim,
+        child: ScaleTransition(
+            scale: Tween<double>(begin: 0.85, end: 1).animate(anim),
+            child: child),
+      ),
+      child: _minimized
+          ? KeyedSubtree(
+              key: const ValueKey('dot'),
+              child: _draggable(_Dot(
+                  state: widget.state,
+                  dark: dark,
+                  onTap: () => _setMinimized(false))))
+          : KeyedSubtree(key: const ValueKey('cc'), child: _content(dark)),
     );
   }
 
@@ -200,15 +155,14 @@ class _VegaControlCenterState extends State<VegaControlCenter> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _Pill(
+        _draggable(_Pill(
           state: widget.state,
           expanded: _expanded,
           dark: dark,
-          onTap: () {
-            setState(() => _expanded = !_expanded);
-            _scheduleHide();
-          },
-        ),
+          draggable: widget.onDrag != null,
+          onTap: () => setState(() => _expanded = !_expanded),
+          onMinimize: () => _setMinimized(true),
+        )),
         const SizedBox(height: 8),
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 280),
@@ -229,8 +183,7 @@ class _VegaControlCenterState extends State<VegaControlCenter> {
                   state: widget.state,
                   actions: widget.actions,
                   dark: dark,
-                  pinned: _pinned,
-                  onPin: _togglePin,
+                  onMinimize: () => _setMinimized(true),
                 )
               : const SizedBox.shrink(key: ValueKey('none')),
         ),
@@ -296,13 +249,17 @@ class _Pill extends StatelessWidget {
   final VegaCcState state;
   final bool expanded;
   final bool dark;
+  final bool draggable;
   final VoidCallback onTap;
+  final VoidCallback onMinimize;
 
   const _Pill({
     required this.state,
     required this.expanded,
     required this.dark,
     required this.onTap,
+    required this.onMinimize,
+    this.draggable = false,
   });
 
   @override
@@ -337,6 +294,18 @@ class _Pill extends StatelessWidget {
                 child: Icon(Icons.keyboard_arrow_down_rounded,
                     size: 18, color: _sub(dark)),
               ),
+              const SizedBox(width: 2),
+              Tooltip(
+                message: draggable ? '收起成小圆点（按住可拖动）' : '收起成小圆点',
+                child: _Pressable(
+                  onTap: onMinimize,
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: Icon(Icons.remove_rounded,
+                        size: 16, color: _sub(dark)),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -345,29 +314,41 @@ class _Pill extends StatelessWidget {
   }
 }
 
-/// 隐藏时留在顶部的细线，鼠标移上去整个控制中心就回来。
-class _Handle extends StatelessWidget {
+/// 收起后的小圆点：颜色表示直连（绿）/ 中继（橙），点一下恢复，按住可拖动。
+class _Dot extends StatelessWidget {
+  final VegaCcState state;
   final bool dark;
+  final VoidCallback onTap;
 
-  const _Handle({Key? key, required this.dark}) : super(key: key);
+  const _Dot(
+      {Key? key, required this.state, required this.dark, required this.onTap})
+      : super(key: key);
 
   @override
   Widget build(BuildContext context) {
-    // 外层透明区域放大鼠标感应范围，细线本身只占很小一块。
-    return Container(
-      width: 200,
-      height: 18,
-      color: Colors.transparent,
-      alignment: Alignment.topCenter,
-      child: Container(
-        width: 56,
-        height: 5,
-        decoration: BoxDecoration(
-          color: (dark ? Colors.white : Colors.black).withOpacity(0.35),
-          borderRadius: BorderRadius.circular(3),
-          border: Border.all(
-              color: (dark ? Colors.black : Colors.white).withOpacity(0.5),
-              width: 0.5),
+    final dot = state.direct ? const Color(0xFF30D158) : const Color(0xFFFF9F0A);
+    return Tooltip(
+      message: '${state.direct ? '直连' : '中继'} · ${state.latencyMs} ms（点击展开）',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onTap,
+          child: _Glass(
+            radius: 15,
+            dark: dark,
+            child: SizedBox(
+              width: 30,
+              height: 30,
+              child: Center(
+                child: Container(
+                  width: 10,
+                  height: 10,
+                  decoration:
+                      BoxDecoration(color: dot, shape: BoxShape.circle),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -378,16 +359,14 @@ class _Panel extends StatelessWidget {
   final VegaCcState state;
   final VegaCcActions actions;
   final bool dark;
-  final bool pinned;
-  final VoidCallback? onPin;
+  final VoidCallback? onMinimize;
 
   const _Panel({
     Key? key,
     required this.state,
     required this.actions,
     required this.dark,
-    this.pinned = false,
-    this.onPin,
+    this.onMinimize,
   }) : super(key: key);
 
   @override
@@ -601,15 +580,12 @@ class _Panel extends StatelessWidget {
         chip('${state.fps} 帧', _sub(dark)),
         const SizedBox(width: 4),
         Tooltip(
-          message: pinned ? '取消固定（不用时自动隐藏）' : '固定显示',
+          message: '收起成小圆点',
           child: _Pressable(
-            onTap: onPin,
+            onTap: onMinimize,
             child: Padding(
               padding: const EdgeInsets.all(4),
-              child: Icon(
-                  pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-                  size: 17,
-                  color: pinned ? VegaColors.auroraStart : _sub(dark)),
+              child: Icon(Icons.remove_rounded, size: 17, color: _sub(dark)),
             ),
           ),
         ),
@@ -856,8 +832,9 @@ class VegaControlCenterPreview extends StatelessWidget {
               child: VegaControlCenter(
                 state: state,
                 initiallyExpanded: expanded,
-                // 展开预览固定住，避免截图前自动收起；收起预览用来拍细线。
-                pinned: expanded,
+                // 展开预览拍面板；收起预览拍小圆点。
+                initiallyMinimized: !expanded,
+                onDrag: (_) {},
                 actions: VegaCcActions(onWake: () {}, onMore: () {}),
               ),
             ),
