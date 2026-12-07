@@ -4,7 +4,7 @@
 
 ## 下载安装
 
-- 下载：[Vega-Install.exe（0.7.5）](http://60.205.95.98/vega/desktop/0.7.5/Vega-Install.exe)
+- 下载：[Vega-Install.exe（0.7.6）](http://60.205.95.98/vega/desktop/0.7.6/Vega-Install.exe)
 - 双击即安装，只需确认一次管理员权限。
 - 安装包暂未做代码签名，Windows 可能提示「已保护你的电脑」：点「更多信息」→「仍要运行」。
 - 装好后会自动检查更新，有新版本时首页会提示，点「查看」即可升级，不用重新下载。
