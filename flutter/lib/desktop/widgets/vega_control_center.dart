@@ -22,6 +22,7 @@ class VegaCcState {
   final bool viewOnly;
   final bool privacy;
   final bool recording;
+  final bool fit; // 适应窗口（否则为 1:1 原始尺寸）
 
   const VegaCcState({
     required this.peerName,
@@ -35,6 +36,7 @@ class VegaCcState {
     required this.viewOnly,
     required this.privacy,
     required this.recording,
+    this.fit = true,
   });
 }
 
@@ -414,6 +416,7 @@ class _Panel extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
+                _toggle('fit', Icons.fit_screen_rounded, '适应窗口', state.fit),
                 _toggle('audio', Icons.volume_up_rounded, '声音', state.audio),
                 _toggle('clipboard', Icons.content_paste_rounded, '剪贴板',
                     state.clipboard),
@@ -727,7 +730,7 @@ class _RoundToggle extends StatelessWidget {
     final offBg =
         dark ? Colors.white.withOpacity(0.10) : Colors.white.withOpacity(0.65);
     return SizedBox(
-      width: 62,
+      width: 58,
       child: Column(
         children: [
           _Pressable(
@@ -735,8 +738,8 @@ class _RoundToggle extends StatelessWidget {
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               curve: Curves.easeOut,
-              width: 48,
-              height: 48,
+              width: 46,
+              height: 46,
               decoration: BoxDecoration(
                 color: on ? activeColor : offBg,
                 shape: BoxShape.circle,

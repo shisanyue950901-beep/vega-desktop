@@ -122,6 +122,13 @@ class _VegaRemoteCcState extends State<VegaRemoteCc> {
       case 'recording':
         await ffi.recordingModel.toggle();
         break;
+      case 'fit':
+        // 关掉即 1:1 原始尺寸；对端屏幕比窗口大时会随鼠标滚动。
+        await bind.sessionSetViewStyle(
+            sessionId: sid,
+            value: value ? kRemoteViewStyleAdaptive : kRemoteViewStyleOriginal);
+        await ffi.canvasModel.updateViewStyle();
+        break;
     }
     if (mounted) setState(() {});
   }
@@ -263,6 +270,7 @@ class _VegaRemoteCcState extends State<VegaRemoteCc> {
       viewOnly: model.viewOnly,
       privacy: PrivacyModeState.find(widget.id).value.isNotEmpty,
       recording: ffi.recordingModel.start,
+      fit: ffi.canvasModel.viewStyle.style != kRemoteViewStyleOriginal,
     );
     return VegaControlCenter(
       state: state,
