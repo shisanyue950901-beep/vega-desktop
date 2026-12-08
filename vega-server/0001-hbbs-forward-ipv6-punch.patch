@@ -1,5 +1,5 @@
 diff --git a/src/rendezvous_server.rs b/src/rendezvous_server.rs
-index dff45eb..9ad4d50 100644
+index dff45eb..effc986 100644
 --- a/src/rendezvous_server.rs
 +++ b/src/rendezvous_server.rs
 @@ -622,6 +622,7 @@ impl RendezvousServer {
@@ -42,6 +42,15 @@ index dff45eb..9ad4d50 100644
                      nat_type: ph.nat_type,
                      relay_server,
                      ..Default::default()
+@@ -1201,7 +1206,7 @@ impl RendezvousServer {
+                 Some(peer) => {
+                     let pk = peer.read().await.pk.clone();
+                     sign::sign(
+-                        &hbb_common::message_proto::IdPk {
++                        &hbb_common::rendezvous_proto::IdPk {
+                             id,
+                             pk,
+                             ..Default::default()
 @@ -1361,3 +1366,22 @@ async fn create_tcp_listener(port: i32) -> ResultType<TcpListener> {
      log::debug!("listen on tcp {:?}", s.local_addr());
      Ok(s)
