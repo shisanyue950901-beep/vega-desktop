@@ -1,12 +1,12 @@
 diff --git a/src/rendezvous_server.rs b/src/rendezvous_server.rs
-index dff45eb..c48b142 100644
+index dff45eb..9ad4d50 100644
 --- a/src/rendezvous_server.rs
 +++ b/src/rendezvous_server.rs
 @@ -622,6 +622,7 @@ impl RendezvousServer {
          let mut msg_out = RendezvousMessage::new();
          let mut p = PunchHoleResponse {
              socket_addr: AddrMangle::encode(addr).into(),
-+            socket_addr_v6: phs.socket_addr_v6.clone(),
++            socket_addr_v6: vega_public_v6(&phs.socket_addr_v6),
              pk: self.get_pk(&phs.version, phs.id).await,
              relay_server: phs.relay_server.clone(),
              ..Default::default()
@@ -14,7 +14,7 @@ index dff45eb..c48b142 100644
          let mut msg_out = RendezvousMessage::new();
          let mut p = PunchHoleResponse {
              socket_addr: la.local_addr.clone(),
-+            socket_addr_v6: la.socket_addr_v6.clone(),
++            socket_addr_v6: vega_public_v6(&la.socket_addr_v6),
              pk: self.get_pk(&la.version, la.id).await,
              relay_server: la.relay_server,
              ..Default::default()
@@ -22,7 +22,7 @@ index dff45eb..c48b142 100644
                      }
                  });
              let socket_addr = AddrMangle::encode(addr).into();
-+            let socket_addr_v6: Bytes = ph.socket_addr_v6.clone();
++            let socket_addr_v6: Bytes = vega_public_v6(&ph.socket_addr_v6);
              if same_intranet {
                  log::debug!(
                      "Fetch local addr {:?} {:?} request from {:?}",
@@ -30,7 +30,7 @@ index dff45eb..c48b142 100644
                  );
                  msg_out.set_fetch_local_addr(FetchLocalAddr {
                      socket_addr,
-+                    socket_addr_v6: socket_addr_v6.clone(),
++                    socket_addr_v6,
                      relay_server,
                      ..Default::default()
                  });
@@ -42,3 +42,26 @@ index dff45eb..c48b142 100644
                      nat_type: ph.nat_type,
                      relay_server,
                      ..Default::default()
+@@ -1361,3 +1366,22 @@ async fn create_tcp_listener(port: i32) -> ResultType<TcpListener> {
+     log::debug!("listen on tcp {:?}", s.local_addr());
+     Ok(s)
+ }
++
++// Vega: only forward a self-reported IPv6 punch endpoint that is a global unicast
++// address (2000::/3) with a non-zero port; anything else is dropped so the peer
++// never probes loopback, link-local, ULA, multicast or IPv4-mapped targets.
++fn vega_public_v6(raw: &Bytes) -> Bytes {
++    if raw.len() != 18 {
++        return Bytes::new();
++    }
++    match AddrMangle::decode(raw) {
++        SocketAddr::V6(a)
++            if a.port() > 0
++                && (a.ip().segments()[0] & 0xe000) == 0x2000
++                && a.ip().to_ipv4_mapped().is_none() =>
++        {
++            AddrMangle::encode(SocketAddr::V6(a)).into()
++        }
++        _ => Bytes::new(),
++    }
++}

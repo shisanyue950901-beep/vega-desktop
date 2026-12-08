@@ -23,6 +23,9 @@ jobs:
           rm -rf srv/libs/hbb_common
           cp -r libs/hbb_common srv/libs/hbb_common
           for p in vega-server/*.patch; do git -C srv apply --verbose "../$p"; done
+          # 新版 hbb_common 依赖 openssl-sys；musl 静态构建用 vendored OpenSSL
+          sed -i '0,/^\[dependencies\]/s//[dependencies]\nopenssl = { version = "0.10", features = ["vendored"] }/' srv/Cargo.toml
+          grep -n -A2 '^\[dependencies\]' srv/Cargo.toml
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.90"
