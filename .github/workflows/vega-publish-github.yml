@@ -1,0 +1,74 @@
+# Vega 新增文件（AGPL-3.0）：把已构建、已签名清单的版本同步到 GitHub Releases，
+# 作为服务器镜像不可用时的备用更新源（客户端 FALLBACK_URL）。
+name: Publish Vega to GitHub Releases
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号，例如 0.7.7"
+        required: true
+      run_id:
+        description: "产出安装包的 vega-windows 构建 run id"
+        required: true
+      manifest_b64:
+        description: "已签名、url 指向 GitHub 的 latest.json（base64）"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: vega-publish-github
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: 校验版本号
+        run: |
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "版本号无效"; exit 1; }
+
+      - name: 下载安装包
+        uses: actions/download-artifact@v4
+        with:
+          name: vega-windows-x64
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: art
+
+      - name: 解出清单并核对
+        env:
+          MANIFEST_B64: ${{ inputs.manifest_b64 }}
+        run: |
+          printf '%s' "$MANIFEST_B64" | base64 -d > latest.json
+          exe=art/SignOutput/Vega-Install.exe
+          test -f "$exe"
+          want_ver=$(jq -r .version latest.json)
+          want_sha=$(jq -r .sha256 latest.json)
+          want_size=$(jq -r .size latest.json)
+          want_url=$(jq -r .url latest.json)
+          test "$want_ver" = "$VERSION" || { echo "清单版本不符"; exit 1; }
+          test "$want_url" = "https://github.com/${GITHUB_REPOSITORY}/releases/download/vega-desktop-v${VERSION}/Vega-Install.exe" || { echo "清单 url 不符"; exit 1; }
+          test "$(sha256sum "$exe" | cut -d' ' -f1)" = "$want_sha" || { echo "sha256 不符"; exit 1; }
+          test "$(stat -c %s "$exe")" = "$want_size" || { echo "大小不符"; exit 1; }
+          cp "$exe" Vega-Install.exe
+
+      - name: 上传安装包到版本 Release
+        run: |
+          tag="vega-desktop-v${VERSION}"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --verify-tag --title "Vega ${VERSION}" --notes "源码即本 tag。"
+          gh release upload "$tag" Vega-Install.exe -R "$GITHUB_REPOSITORY" --clobber
+
+      - name: 更新备用清单
+        run: |
+          tag="vega-desktop-updates"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Vega 更新清单" --notes "供 Vega 客户端检查更新使用，请勿手动修改。" --prerelease
+          gh release upload "$tag" latest.json -R "$GITHUB_REPOSITORY" --clobber
