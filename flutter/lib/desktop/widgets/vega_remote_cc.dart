@@ -39,6 +39,11 @@ class _VegaRemoteCcState extends State<VegaRemoteCc> {
   static const _kMinKey = 'vega-cc-minimized';
   Timer? _tick;
   String _quality = '';
+  // 走中继时「原生 4K」在登录时被临时按均衡发送（见 client.rs）；用户在这里手动
+  // 换过画质后，按实际选择显示。
+  // 按会话记，控制中心重建（如点「更多」）也不丢。
+  static final Set<String> _userPickedSessions = {};
+  bool get _userPicked => _userPickedSessions.contains(sid.toString());
 
   FFI get ffi => widget.ffi;
   SessionID get sid => ffi.sessionId;
@@ -134,6 +139,7 @@ class _VegaRemoteCcState extends State<VegaRemoteCc> {
   }
 
   Future<void> _nextQuality() async {
+    _userPickedSessions.add(sid.toString());
     final i = _qualities.indexOf(_quality);
     final next = _qualities[(i + 1) % _qualities.length];
     await bind.sessionSetImageQuality(sessionId: sid, value: next);
@@ -144,6 +150,13 @@ class _VegaRemoteCcState extends State<VegaRemoteCc> {
   // 原生 4K 需要直连；走中继时带宽不够，画质会被自动压低，直接写明。
   String _qualityText(bool direct) {
     final label = _qualityLabel[_quality] ?? '自定义';
+    // web 端没有登录时降档（只在原生 client.rs），不显示。
+    if (!isWeb &&
+        _quality == kRemoteImageQualityBest &&
+        !direct &&
+        !_userPicked) {
+      return '均衡 · 中继自动';
+    }
     if (_quality == kRemoteImageQualityBest && !direct) {
       return '4K · 中继受限';
     }

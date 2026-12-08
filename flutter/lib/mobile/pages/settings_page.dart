@@ -1353,7 +1353,11 @@ class __DisplayPageState extends State<_DisplayPage> {
           : (b) async {
               await setOtherDefaultSettingOption(
                 key,
-                b ? 'Y' : defaultOptionNo,
+                b
+                    ? 'Y'
+                    : (key == kOptionLockAfterSessionEnd
+                        ? 'N'
+                        : defaultOptionNo),
               );
               setState(() {});
             },

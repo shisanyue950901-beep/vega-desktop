@@ -3380,7 +3380,14 @@ impl LoginConfigHandler {
             }
         }
         let q = self.image_quality.clone();
-        if let Some(q) = self.get_image_quality_enum(&q, ignore_default) {
+        // Vega: 走中继时把「最佳」临时按「均衡」发给对端（中继带宽撑不住 4K）。
+        // 只影响登录时发出的选项，不写入配置；用户手动切画质会另发消息覆盖。
+        if q == "best"
+            && self.direct == Some(false)
+            && self.conn_type.eq(&ConnType::DEFAULT_CONN)
+        {
+            msg.image_quality = ImageQuality::Balanced.into();
+        } else if let Some(q) = self.get_image_quality_enum(&q, ignore_default) {
             msg.image_quality = q.into();
         } else if q == "custom" {
             let config = self.load_config();
