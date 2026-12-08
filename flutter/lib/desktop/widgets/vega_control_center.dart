@@ -384,6 +384,7 @@ class _Panel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _statusRow(),
+            if (!state.direct) _relayHint(),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -533,6 +534,35 @@ class _Panel extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  // 走中继时说明原因和后果，方便用户自己排查（VPN/代理最常见）。
+  Widget _relayHint() {
+    const c = Color(0xFFFF9F0A);
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: c.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 1),
+            child: Icon(Icons.info_outline_rounded, size: 14, color: c),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              '未能直连，正在经服务器中转，延迟和画质会受限。常见原因：一端开着 VPN/代理，或两端网络都不支持打洞。',
+              style: TextStyle(fontSize: 11, height: 1.35, color: _fg(dark)),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -788,10 +818,16 @@ class _ActionChip extends StatelessWidget {
           children: [
             Icon(icon, size: 18, color: _fg(dark)),
             const SizedBox(height: 4),
-            Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 10.5, color: _fg(dark))),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              // 窄按钮里整段缩小显示，不截断（如 Ctrl+Alt+Del）。
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label,
+                    maxLines: 1,
+                    style: TextStyle(fontSize: 10.5, color: _fg(dark))),
+              ),
+            ),
           ],
         ),
       ),
