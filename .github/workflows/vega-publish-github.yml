@@ -106,7 +106,7 @@ jobs:
           had_prev=0
           if printf '%s\n' "$assets" | grep -qx latest.json; then
             gh release download "$tag" -R "$GITHUB_REPOSITORY" -p latest.json -D prev
-            test -s prev/latest.json
+            test -f prev/latest.json
             had_prev=1
           fi
           restore() {
