@@ -10,6 +10,7 @@ class VegaRelease {
 
 const List<VegaRelease> vegaChangelog = [
   VegaRelease('0.7.8', '2026-12-08', [
+    '走中继时「原生 4K」自动临时降到均衡，不改你保存的画质',
     '灵动岛在走中继时说明原因（常见是开着 VPN/代理），方便排查',
     '新连接默认「断开后自动锁屏」，可在设置里关闭',
     '灵动岛「Ctrl+Alt+Del」按钮文字不再被截断',
