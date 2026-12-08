@@ -369,13 +369,6 @@ class RustdeskImpl {
         () => js.context.callMethod('setByName', ['image_quality', value]));
   }
 
-  // Vega: 会话级临时画质（web 端无此需求，同样按 image_quality 处理）。
-  Future<void> sessionSetImageQualityTransient(
-      {required UuidValue sessionId, required String value, dynamic hint}) {
-    return Future(
-        () => js.context.callMethod('setByName', ['image_quality', value]));
-  }
-
   Future<String?> sessionGetKeyboardMode(
       {required UuidValue sessionId, dynamic hint}) {
     final mode =

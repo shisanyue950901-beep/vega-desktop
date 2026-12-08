@@ -39,10 +39,9 @@ class _VegaRemoteCcState extends State<VegaRemoteCc> {
   static const _kMinKey = 'vega-cc-minimized';
   Timer? _tick;
   String _quality = '';
-  // 走中继时原生 4K 只对本次会话临时降到均衡（不写入保存的画质），每会话一次；
-  // 用户手动切换画质后不再干预。按会话记，控制中心重建也不会重复降。
-  static final Set<String> _relayCappedSessions = {};
-  static final Set<String> _relayCapActive = {};
+  // 走中继时「原生 4K」在登录时被临时按均衡发送（见 client.rs）；用户在这里手动
+  // 换过画质后，按实际选择显示。
+  bool _userPicked = false;
 
   FFI get ffi => widget.ffi;
   SessionID get sid => ffi.sessionId;
@@ -72,7 +71,6 @@ class _VegaRemoteCcState extends State<VegaRemoteCc> {
     _loadQuality();
     // 延迟、帧率、开关状态来自会话，1 秒刷新一次足够。
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      _capForRelay();
       if (mounted) setState(() {});
     });
   }
@@ -138,19 +136,8 @@ class _VegaRemoteCcState extends State<VegaRemoteCc> {
     if (mounted) setState(() {});
   }
 
-  void _capForRelay() {
-    final key = sid.toString();
-    if (ffi.ffiModel.direct != false) return;
-    if (_quality != kRemoteImageQualityBest) return;
-    if (_relayCappedSessions.contains(key)) return;
-    _relayCappedSessions.add(key);
-    _relayCapActive.add(key);
-    bind.sessionSetImageQualityTransient(
-        sessionId: sid, value: kRemoteImageQualityBalanced);
-  }
-
   Future<void> _nextQuality() async {
-    _relayCapActive.remove(sid.toString());
+    _userPicked = true;
     final i = _qualities.indexOf(_quality);
     final next = _qualities[(i + 1) % _qualities.length];
     await bind.sessionSetImageQuality(sessionId: sid, value: next);
@@ -161,8 +148,7 @@ class _VegaRemoteCcState extends State<VegaRemoteCc> {
   // 原生 4K 需要直连；走中继时带宽不够，画质会被自动压低，直接写明。
   String _qualityText(bool direct) {
     final label = _qualityLabel[_quality] ?? '自定义';
-    if (_quality == kRemoteImageQualityBest &&
-        _relayCapActive.contains(sid.toString())) {
+    if (_quality == kRemoteImageQualityBest && !direct && !_userPicked) {
       return '均衡 · 中继自动';
     }
     if (_quality == kRemoteImageQualityBest && !direct) {

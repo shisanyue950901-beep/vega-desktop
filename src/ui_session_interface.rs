@@ -507,14 +507,6 @@ impl<T: InvokeUiSession> Session<T> {
         }
     }
 
-    /// Apply the given image quality for this session only; nothing is written to the config.
-    pub fn set_image_quality_transient(&self, value: String) {
-        let msg = self.lc.read().unwrap().transient_image_quality_msg(&value);
-        if let Some(msg) = msg {
-            self.send(Data::Message(msg));
-        }
-    }
-
     pub fn save_trackpad_speed(&self, trackpad_speed: i32) {
         self.lc.write().unwrap().save_trackpad_speed(trackpad_speed);
     }
