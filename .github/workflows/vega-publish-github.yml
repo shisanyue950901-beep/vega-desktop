@@ -101,15 +101,26 @@ jobs:
           gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Vega 更新清单" --notes "供 Vega 客户端检查更新使用，请勿手动修改。" --prerelease
           mkdir -p prev
+          # 资产列表查询失败直接终止（set -e），不会在未备份时覆盖。
+          assets=$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
           had_prev=0
-          if gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx latest.json; then
+          if printf '%s\n' "$assets" | grep -qx latest.json; then
             gh release download "$tag" -R "$GITHUB_REPOSITORY" -p latest.json -D prev
+            test -s prev/latest.json
             had_prev=1
           fi
-          if ! gh release upload "$tag" latest.json -R "$GITHUB_REPOSITORY" --clobber; then
-            echo "清单上传失败"
-            if [ "$had_prev" = 1 ]; then gh release upload "$tag" prev/latest.json -R "$GITHUB_REPOSITORY" --clobber || true; fi
+          restore() {
+            echo "清单发布失败：$1"
+            if [ "$had_prev" = 1 ]; then
+              if gh release upload "$tag" prev/latest.json -R "$GITHUB_REPOSITORY" --clobber; then
+                echo "已恢复上一份清单"
+              else
+                echo "::error::恢复上一份清单也失败，需要人工处理"
+              fi
+            fi
             exit 1
-          fi
-          curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/latest.json" -o check.json
-          cmp check.json latest.json
+          }
+          gh release upload "$tag" latest.json -R "$GITHUB_REPOSITORY" --clobber || restore "上传失败"
+          sleep 5
+          curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/latest.json" -o check.json || restore "回读失败"
+          cmp check.json latest.json || restore "回读内容不一致"
