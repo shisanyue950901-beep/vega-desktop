@@ -3580,6 +3580,26 @@ impl LoginConfigHandler {
         res
     }
 
+    /// Create a [`Message`] for the given image quality without saving it to the config.
+    /// Return a [`Message`] that contains image quality, or `None` if the image quality is not valid.
+    /// # Arguments
+    ///
+    /// * `value` - The image quality.
+    pub fn transient_image_quality_msg(&self, value: &str) -> Option<Message> {
+        let mut res = None;
+        if let Some(q) = self.get_image_quality_enum(value, false) {
+            let mut misc = Misc::new();
+            misc.set_option(OptionMessage {
+                image_quality: q.into(),
+                ..Default::default()
+            });
+            let mut msg_out = Message::new();
+            msg_out.set_misc(misc);
+            res = Some(msg_out);
+        }
+        res
+    }
+
     pub fn save_trackpad_speed(&mut self, speed: i32) {
         let mut config = self.load_config();
         config.trackpad_speed = speed;
