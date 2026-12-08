@@ -1,0 +1,42 @@
+# Vega 新增文件（AGPL-3.0）：构建带 IPv6 打洞转发的 hbbs（基于 rustdesk-server 1.1.16）。
+# 用本仓库的 libs/hbb_common（与客户端同版本协议），再打 vega-server/*.patch。
+name: Build Vega hbbs
+
+on:
+  push:
+    branches: [vd-srv]
+    paths: ["vega-server/**", ".github/workflows/vega-server.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hbbs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 取上游源码并替换 hbb_common
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch 1.1.16 --recurse-submodules https://github.com/rustdesk/rustdesk-server.git srv
+          rm -rf srv/libs/hbb_common
+          cp -r libs/hbb_common srv/libs/hbb_common
+          for p in vega-server/*.patch; do git -C srv apply --verbose "../$p"; done
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.90"
+          targets: x86_64-unknown-linux-musl
+      - name: 安装 musl 工具
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+      - name: 构建 hbbs
+        working-directory: srv
+        run: |
+          set -euo pipefail
+          cargo build --release --target x86_64-unknown-linux-musl --bin hbbs 2>&1 | tail -80
+          test -x target/x86_64-unknown-linux-musl/release/hbbs
+          sha256sum target/x86_64-unknown-linux-musl/release/hbbs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vega-hbbs-x86_64-musl
+          path: srv/target/x86_64-unknown-linux-musl/release/hbbs

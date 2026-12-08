@@ -1,0 +1,44 @@
+diff --git a/src/rendezvous_server.rs b/src/rendezvous_server.rs
+index dff45eb..c48b142 100644
+--- a/src/rendezvous_server.rs
++++ b/src/rendezvous_server.rs
+@@ -622,6 +622,7 @@ impl RendezvousServer {
+         let mut msg_out = RendezvousMessage::new();
+         let mut p = PunchHoleResponse {
+             socket_addr: AddrMangle::encode(addr).into(),
++            socket_addr_v6: phs.socket_addr_v6.clone(),
+             pk: self.get_pk(&phs.version, phs.id).await,
+             relay_server: phs.relay_server.clone(),
+             ..Default::default()
+@@ -656,6 +657,7 @@ impl RendezvousServer {
+         let mut msg_out = RendezvousMessage::new();
+         let mut p = PunchHoleResponse {
+             socket_addr: la.local_addr.clone(),
++            socket_addr_v6: la.socket_addr_v6.clone(),
+             pk: self.get_pk(&la.version, la.id).await,
+             relay_server: la.relay_server,
+             ..Default::default()
+@@ -744,6 +746,7 @@ impl RendezvousServer {
+                     }
+                 });
+             let socket_addr = AddrMangle::encode(addr).into();
++            let socket_addr_v6: Bytes = ph.socket_addr_v6.clone();
+             if same_intranet {
+                 log::debug!(
+                     "Fetch local addr {:?} {:?} request from {:?}",
+@@ -753,6 +756,7 @@ impl RendezvousServer {
+                 );
+                 msg_out.set_fetch_local_addr(FetchLocalAddr {
+                     socket_addr,
++                    socket_addr_v6: socket_addr_v6.clone(),
+                     relay_server,
+                     ..Default::default()
+                 });
+@@ -765,6 +769,7 @@ impl RendezvousServer {
+                 );
+                 msg_out.set_punch_hole(PunchHole {
+                     socket_addr,
++                    socket_addr_v6,
+                     nat_type: ph.nat_type,
+                     relay_server,
+                     ..Default::default()
